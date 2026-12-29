@@ -84,8 +84,15 @@ function endStick(e){if(e.pointerId===stick.id){stick.active=false;stick.x=0;sti
 stickEl.addEventListener('pointerup',endStick);stickEl.addEventListener('pointercancel',endStick);
 function updateStick(e){const r=stickEl.getBoundingRect?stickEl.getBoundingRect():stickEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy,l=Math.hypot(dx,dy),m=32;if(l>m){dx=dx/l*m;dy=dy/l*m}stick.x=dx/m;stick.y=dy/m;stickEl.style.setProperty('--dx',dx+'px');stickEl.style.setProperty('--dy',dy+'px');stickEl.querySelectorAll('*');stickEl.style.background=`radial-gradient(circle at ${50+dx/1.2}% ${50+dy/1.2}%, rgba(118,204,255,.5) 0 18px, rgba(35,62,96,.18) 19px)`}
 const aimBtn=document.getElementById('aimBtn');
-aimBtn.addEventListener('pointerdown',e=>{e.prevent.preventDefault?e.prevent.preventDefault():e.preventDefault();mouse.down=true;aimBtn.setPointerCapture(e.pointerId);autoAim()});
-aimBtn.addEventListener('pointerup',()=>mouse.down=false);aimBtn.addEventListener('pointercancel',()=>mouse.down=false);
+let aimPointer=null;
+aimBtn.addEventListener('pointerdown',e=>{
+  e.preventDefault(); aimPointer=e.pointerId; mouse.down=true;
+  aimBtn.setPointerCapture(e.pointerId); autoAim();
+});
+function stopAim(e){ if(!e||e.pointerId===aimPointer){ mouse.down=false; aimPointer=null; } }
+aimBtn.addEventListener('pointerup',stopAim);
+aimBtn.addEventListener('pointercancel',stopAim);
+addEventListener('pointerup',e=>{if(e.pointerId===aimPointer)stopAim(e)});
 document.getElementById('dashBtn').addEventListener('pointerdown',e=>{e.preventDefault();dash()});
 function autoAim(){let target=null,best=Infinity;for(const e of enemies){let d=dist(player,e);if(d<best){best=d;target=e}}if(target){mouse.x=target.x;mouse.y=target.y}else if(boss){mouse.x=boss.x;mouse.y=boss.y}else{mouse.x=player.x+100;mouse.y=player.y}}
 const keys={};
