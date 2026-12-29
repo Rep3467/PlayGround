@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>NEON RIFT</title>
+  <style>
+    :root { --ink:#eef4ff; --cyan:#61d8ff; --pink:#ff5ba7; --gold:#ffc66d; }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:#050711; color:var(--ink); font-family:Inter,Segoe UI,sans-serif; }
+    canvas { display:block; width:100%; height:100%; }
+    #hud { position:fixed; inset:0; pointer-events:none; }
+    #top { position:absolute; top:20px; left:22px; right:22px; display:flex; align-items:flex-start; justify-content:space-between; }
+    .panel { background:rgba(8,12,29,.78); border:1px solid rgba(145,194,255,.16); border-radius:12px; backdrop-filter:blur(8px); box-shadow:0 8px 30px rgba(0,0,0,.25); }
+    #stats { width:min(280px,32vw); padding:12px 14px; }
+    .bar { height:8px; border-radius:99px; background:#171b31; overflow:hidden; margin:7px 0; }
+    .fill { height:100%; width:100%; transition:width .12s linear; }
+    #hpFill { background:linear-gradient(90deg,#ff4e78,#ff8c8c); box-shadow:0 0 12px #ff4e78; }
+    #xpFill { background:linear-gradient(90deg,#5c76ff,#71efff); box-shadow:0 0 12px #608cff; }
+    .line { display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:800; letter-spacing:.08em; }
+    #wave { text-align:right; padding:10px 14px; }
+    #wave strong { display:block; font-size:24px; color:white; }
+    #wave span { color:#8f9bb8; font-size:11px; letter-spacing:.16em; }
+    #bossHud { position:absolute; top:72px; left:50%; transform:translateX(-50%); width:min(420px,58vw); display:none; text-align:center; }
+    #bossHud.show { display:block; }
+    #bossName { font-size:12px; letter-spacing:.18em; font-weight:900; color:#ffb0d2; margin-bottom:5px; }
+    #bossBar { height:10px; background:#281426; border:1px solid rgba(255,140,190,.25); border-radius:99px; overflow:hidden; }
+    #bossFill { height:100%; background:linear-gradient(90deg,#ff4a91,#ff8f60); box-shadow:0 0 16px #ff5d9e; }
+    #announcement { position:absolute; left:50%; top:39%; transform:translate(-50%,-50%); text-align:center; opacity:0; transition:.25s; }
+    #announcement.show { opacity:1; }
+    #announcement h1 { margin:0; font-size:clamp(30px,6vw,68px); letter-spacing:.08em; text-shadow:0 0 30px rgba(96,210,255,.5); }
+    #announcement p { margin:8px 0; color:#9da9c9; font-weight:800; letter-spacing:.22em; font-size:12px; }
+    #levelUp { position:absolute; inset:0; display:none; place-items:center; background:rgba(3,5,15,.72); backdrop-filter:blur(5px); pointer-events:auto; }
+    #levelUp.show { display:grid; }
+    #upgradeCard { width:min(820px,92vw); text-align:center; }
+    #upgradeCard h2 { font-size:28px; margin:0 0 6px; }
+    #upgradeCard > p { color:#aeb8d0; margin:0 0 22px; }
+    .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+    .upgrade { border:1px solid rgba(133,179,255,.18); background:linear-gradient(160deg,rgba(22,29,58,.96),rgba(10,13,31,.96)); color:white; border-radius:14px; padding:18px 14px; cursor:pointer; min-height:175px; transition:.16s; }
+    .upgrade:hover { transform:translateY(-5px); border-color:#69baff; box-shadow:0 12px 30px rgba(75,143,255,.16); }
+    .upgrade .icon { font-size:32px; height:44px; }
+    .upgrade h3 { margin:8px 0 7px; font-size:16px; }
+    .upgrade p { color:#9da7c1; font-size:12px; line-height:1.45; margin:0; }
+    #controls { position:absolute; right:22px; bottom:16px; color:#69749a; font-size:10px; text-align:right; letter-spacing:.1em; }
+    @media(max-width:700px){ #top{top:10px;left:10px;right:10px}.cards{grid-template-columns:1fr}.upgrade{min-height:105px}.upgrade .icon{float:left;margin-right:12px}#controls{display:none}#stats{width:220px} }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="top">
+    <div id="stats" class="panel">
+      <div class="line"><span>ОЖИВЛЕНИЕ</span><span id="hpText">100 / 100</span></div>
+      <div class="bar"><div id="hpFill" class="fill"></div></div>
+      <div class="line"><span>ОПЫТ · LVL <b id="level">1</b></span><span id="xpText">0 / 100</span></div>
+      <div class="bar"><div id="xpFill" class="fill"></div></div>
+    </div>
+    <div id="wave" class="panel"><strong id="waveNum">WAVE 1</strong><span id="kills">0 УБИТО</span></div>
+  </div>
+  <div id="bossHud"><div id="bossName">КРАЙ ВАКУУМА</div><div id="bossBar"><div id="bossFill"></div></div></div>
+  <div id="announcement"><h1 id="annTitle">WAVE 1</h1><p id="annSub">ВРАГИ ПРИБЛИЖАЮТСЯ</p></div>
+  <div id="levelUp"><div id="upgradeCard"><h2>УРОВЕНЬ ПОВЫШЕН</h2><p>Выбери улучшение</p><div class="cards" id="cards"></div></div></div>
+  <div id="controls">WASD / СТРЕЛКИ — ДВИЖЕНИЕ · МЫШЬ — ПРИЦЕЛ · SHIFT — РЫВОК</div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const mouse={x:W/2,y:H/2,down:false};
+addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
+const keys={};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Shift')dash();});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+const rand=(a,b)=>a+Math.random()*(b-a),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+let bullets=[],enemies=[],particles=[],pickups=[],stars=[];
+for(let i=0;i<150;i++)stars.push({x:rand(0,2000),y:rand(0,2000),r:rand(.3,1.3),a:rand(.15,.7)});
+let player={x:W/2,y:H/2,r:11,hp:100,maxHp:100,level:1,xp:0,nextXp:100,speed:220,damage:24,rate:.18,bulletSpeed:680,pierce:0,fireT:0,inv:0,dashT:0,regen:0,crit:.08};
+let wave=1,spawnLeft=0,spawnT=0,kills=0,boss=null,paused=false,last=performance.now(),time=0;
+function dash(){if(player.dashT<=0&&!paused){player.dashT=.55;let dx=(keys.d&&1)-(keys.a&&1),dy=(keys.s&&1)-(keys.w&&1);if(!dx&&!dy){dx=Math.cos(Math.atan2(mouse.y-player.y,mouse.x-player.x));dy=Math.sin(Math.atan2(mouse.y-player.y,mouse.x-player.x))}let l=Math.hypot(dx,dy)||1;player.dx=dx/l;player.dy=dy/l}}
+function spawnWave(){spawnLeft=6+wave*4;spawnT=.5;ann(wave%5===0?'ВОЗНИКЛА АНОМАЛИЯ':`WAVE ${wave}`,wave%5===0?'БОСС НЕРАВНОДУШНО ОХОТИТСЯ':'ВСЕ ВРАГИ В ЗОНЕ');if(wave%5===0)setTimeout(()=>spawnBoss(),900)}
+function ann(title,sub){annTitle.text=text=title;annTitle.textContent=title;annSub.textContent=sub;announcement.classList.add('show');clearTimeout(window.annTimer);window.annTimer=setTimeout(()=>announcement.classList.remove('show'),1800)}
+function spawnBoss(){let names=['КРАЙ ВАКУУМА','ЖЕЛЕЗНЫЙ КОЛОСС','НЕОНОВАЯ ТЕНЬ','ИСТРЕБИТЕЛЬ'];let bossMax=900+wave*180;boss={x:rand(100,W-100),y:rand(100,H-100),r:38,hp:bossMax,maxHp:bossMax,speed:72+wave*3,t:0,shoot:0,name:names[(wave/5-1)%names.length|0],phase:0};bossHud.classList.add('show');bossName.textContent=boss.name}
+function spawnEnemy(){let e=0;let edge=Math.floor(rand(0,4));let x=edge===0?-30:edge===1?W+30:rand(0,W),y=edge===2?-30:edge===3?H+30:rand(0,H);let r=Math.random();if(r>.93){e={x,y,r:15,hp:125+wave*12,speed:42+wave*2,dmg:18,color:'#ffb64d',kind:'tank',t:rand(0,6)}}else if(r>.82){e={x,y,r:9,hp:45+wave*7,speed:125+wave*3,dmg:10,color:'#d56cff',kind:'dash',t:rand(0,6)}}else e={x,y,r:10,hp:58+wave*8,speed:78+wave*3,dmg:12,color:'#ff557f',kind:'normal',t:rand(0,6)};enemies.push(e)}
+function shoot(){let angle=Math.atan2(mouse.y-player.y,mouse.x-player.x),spread=player.crit&&Math.random()<player.crit?0.12:0;let dmg=player.damage*(spread?.12:1);for(let i=0;i<1;i++){let a=angle+rand(-.025,.025);bullets.push({x:player.x,y:player.y,vx:Math.cos(a)*player.bulletSpeed,vy:Math.sin(a)*player.bulletSpeed,r:3,life:1.25,dmg,pierce:player.pierce})}}
+const upgrades=[
+ {icon:'⚡',name:'ТУРБОДВИГАТЕЛЬ',desc:'+20% к скорости стрельбы',apply:p=>p.rate*=.8},
+ {icon:'✦',name:'КСЕНОНОВАЯ ПУЛЯ',desc:'+8 урон и пробивание',apply:p=>{p.damage+=8;p.pierce++}},
+ {icon:'♥',name:'ЖИВАЯ ОБОЛОЧКА',desc:'+30 максимального здоровья',apply:p=>{p.maxHp+=30;p.hp+=30}},
+ {icon:'➜',name:'СКОРПИОН',desc:'+20% к скорости и урону',apply:p=>{p.speed*=1.2;p.damage*=1.12}},
+ {icon:'◇',name:'РЕГЕНЕРАТОР',desc:'Восстанавливает 2 HP/сек',apply:p=>p.regen+=2},
+ {icon:'◎',name:'ХИЩНИК',desc:'+8% шанс критического урона',apply:p=>p.crit+=.08}
+];
+function levelUp(){paused=true;levelUpEl=document.getElementById('levelUp');let cards=document.getElementById('cards');cards.innerHTML='';let picks=[...upgrades].sort(()=>Math.random-.5).slice(0,3);picks.forEach(u=>{let b=document.createElement('button');b.className='upgrade';b.innerHTML=`<div class="icon">${u.icon}</div><h3>${u.name}</h3><p>${u.desc}</p>`;b.onclick=()=>{u.apply(player);levelUpEl.classList.remove('show');paused=false};cards.appendChild(b)});levelUpEl.classList.add('show')}
+function burst(x,y,c,n=12){for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),s=rand(40,230);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(.2,.55),c,r:rand(1,3)})}}
+function update(dt){if(paused)return;time+=dt;player.fireT-=dt;player.inv-=dt;player.dashT-=dt;player.hp=Math.min(player.maxHp,player.hp+player.regen*dt);let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0),l=Math.hypot(dx,dy)||1;if(player.dashT>0){player.x+=player.dx*700*dt;player.y+=player.dy*700*dt}else if(l){player.x+=dx/l*player.speed*dt;player.y+=dy/l*player.speed*dt}player.x=Math.max(15,Math.min(W-15,player.x));player.y=Math.max(15,Math.min(H-15,player.y));if(mouse.down&&player.fireT<=0){shoot();player.fireT=player.rate}
+spawnT-=dt;if(spawnLeft>0&&spawnT<=0&&!boss){spawnEnemy();spawnLeft--;spawnT=rand(.34,.72)}
+for(let i=bullets.length-1;i>=0;i--){let b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;if(b.life<=0||b.x<-30||b.x>W+30||b.y<-30||b.y>H+30){bullets.splice(i,1);continue}let hit=[];for(let j=enemies.length-1;j>=0;j--){let e=enemies[j];if(Math.hypot(b.x-e.x,b.y-e.y)<b.r+e.r){e.hp-=b.dmg;burst(b.x,b.y,'#78d9ff',3);if(b.pierce>0)b.pierce--;else{bullets.splice(i,1);break}if(e.hp<=0){burst(e.x,e.y,e.color,14);enemies.splice(j,1);kills++;let xp=e.kind==='tank'?28:e.kind==='dash'?17:20;gainXp(xp);if(Math.random()<.09)pickups.push({x:e.x,y:e.y,r:7,type:Math.random()<.7?'heal':'xp',life:12})}}}if(boss&&bullets.includes(b)){if(Math.hypot(b.x-boss.x,b.y-boss.y)<b.r+boss.r){boss.hp-=b.dmg;burst(b.x,b.y,'#ff73ad',4);if(b.pierce>0)b.pierce--;else bullets.splice(i,1);if(boss.hp<=0)bossDefeated()}}}
+for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];let a=Math.atan2(player.y-e.y,player.x-e.x);e.t+=dt;if(e.kind==='dash'){let spd=e.speed*(Math.sin(e.t*3)>0.85?2.2:1)}else spd=e.speed;if(e.kind==='tank')spd=e.speed+Math.sin(e.t)*12;e.x+=Math.cos(a)*spd*dt;e.y+=Math.sin(a)*spd*dt;if(dist(player,e)<player.r+e.r&&player.inv<=0){hurt(e.dmg);player.inv=.75;e.x-=Math.cos(a)*70;e.y-=Math.sin(a)*70}}
+if(boss){boss.t+=dt;let a=Math.atan2(player.y-boss.y,player.x-boss.x);boss.x+=Math.cos(a)*boss.speed*dt;boss.y+=Math.sin(a)*boss.speed*dt;boss.shoot-=dt;if(boss.shoot<=0){boss.shoot=Math.max(.38,1.05-wave*.04);let ang=Math.atan2(player.y-boss.y,player.x-boss.x);for(let k=-2;k<=2;k++){let aa=ang+k*.18;enemies.push({x:boss.x,y:boss.y,r:6,hp:25+wave*2,speed:190+wave*4,dmg:8,color:'#ff78b5',kind:'shot',vx:Math.cos(aa)*210,vy:Math.sin(aa)*210,homing:false,t:0})}}if(dist(player,boss)<player.r+boss.r&&player.inv<=0)hurt(24)}
+for(let i=pickups.length-1;i>=0;i--){let p=pickups[i];p.life-=dt;if(dist(player,p)<25){if(p.type==='heal')player.hp=Math.min(player.maxHp,player.hp+20);else gainXp(12);pickups.splice(i,1)}else if(p.life<=0)pickups.splice(i,1)}
+for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;p.life-=dt;if(p.life<=0)particles.splice(i,1)}
+if(!boss&&spawnLeft<=0&&enemies.length===0&&wave%5!==0)setTimeout(nextWave,900);else if(wave%5===0&&boss===null&&spawnLeft<=0&&enemies.length===0&&typeof bossPending==='undefined'){}
+updateHud()}
+let nextScheduled=false;
+function nextWave(){if(nextScheduled||paused)return;nextScheduled=true;wave++;spawnWave();nextScheduled=false}
+function gainXp(n){player.xp+=n;if(player.xp>=player.nextXp){player.xp-=player.nextXp;player.level++;player.nextXp=Math.floor(player.nextXp*1.28);levelUp();burst(player.x,player.y,'#71efff',30)}}
+function hurt(n){player.hp-=n;player.inv=.55;burst(player.x,player.y,'#ff557f',8);if(player.hp<=0){player.hp=0;paused=true;setTimeout(()=>location.reload(),2200)}}
+function bossDefeated(){burst(boss.x,boss.y,'#ff72ac',45);gainXp(180);kills+=8;boss=null;bossHud.classList.remove('show');ann('БОСС ПОВЕРЖЕН','АНОМАЛИЯ ЗАТИХАЕТ');setTimeout(()=>{wave++;spawnWave()},2200)}
+function updateHud(){hpText.textContent=`${Math.ceil(player.hp)} / ${player.maxHp}`;hpFill.style.width=player.hp/player.maxHp*100+'%';xpText.textContent=`${player.xp} / ${player.nextXp}`;xpFill.style.width=player.xp/player.nextXp*100+'%';level.textContent=player.level;waveNum.textContent=`WAVE ${wave}`;kills.textContent=`${kills} УБИТО`;if(boss)bossFill.style.width=Math.max(0,boss.hp/boss.maxHp*100)+'%'}
+function draw(){ctx.clearRect(0,0,W,H);let g=ctx.createRadialGradient(W*.5,H*.5,20,W*.5,H*.5,Math.max(W,H)*.75);g.addColorStop(0,'#10182f');g.addColorStop(.55,'#090c1c');g.addColorStop(1,'#050712');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.save();ctx.globalAlpha=.35;ctx.strokeStyle='#26365e';ctx.lineWidth=1;let grid=44,ox=(time*8)%grid,oy=(time*4)%grid;for(let x=-grid+ox;x<W;x+=grid){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=-grid+oy;y<H;y+=grid){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}ctx.restore();ctx.fillStyle='#f1f6ff';for(let s of stars){ctx.globalAlpha=s.a;ctx.fillRect((s.x+time*3)%2000,s.y,s.r,s.r)}ctx.globalAlpha=1;
+for(let p of pickups){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(time*2);ctx.fillStyle=p.type==='heal'?'#74ffae':'#76cfff';ctx.shadowBlur=16;ctx.shadowColor=ctx.fillStyle;ctx.fillRect(-5,-5,10,10);ctx.restore()}
+for(let b of bullets){ctx.fillStyle='#86ddff';ctx.shadowBlur=12;ctx.shadowColor='#5bbcff';ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill()}ctx.shadowBlur=0;
+for(let e of enemies){ctx.save();ctx.translate(e.x,e.y);ctx.fillStyle='rgba(255,74,117,.12)';ctx.beginPath();ctx.arc(0,0,e.r+5,0,7);ctx.fill();ctx.fillStyle=e.color;ctx.shadowBlur=14;ctx.shadowColor=e.color;ctx.beginPath();ctx.moveTo(e.r,0);ctx.lineTo(-e.r*.7,-e.r*.7);ctx.lineTo(-e.r*.35,0);ctx.lineTo(-e.r*.7,e.r*.7);ctx.closePath();ctx.fill();ctx.restore()}if(boss){ctx.save();ctx.translate(boss.x,boss.y);ctx.rotate(time*.35);ctx.fillStyle='rgba(255,89,155,.18)';ctx.beginPath();ctx.arc(0,0,boss.r+18,0,7);ctx.fill();ctx.fillStyle='#ff609f';ctx.shadowBlur=24;ctx.shadowColor='#ff609f';for(let i=0;i<8;i++){ctx.rotate(Math.PI/4);ctx.beginPath();ctx.moveTo(boss.r*.7,0);ctx.lineTo(boss.r*1.45,-9);ctx.lineTo(boss.r*.9,0);ctx.lineTo(boss.r*1.45,9);ctx.closePath();ctx.fill()}ctx.fillStyle='#241529';ctx.beginPath();ctx.arc(0,0,boss.r*.72,0,7);ctx.fill();ctx.restore()}
+for(let p of particles){ctx.globalAlpha=Math.max(0,p.life*2);ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.r,p.r)}ctx.globalAlpha=1;
+ctx.save();ctx.translate(player.x,player.y);if(player.inv>0&&Math.floor(time*20)%2)ctx.globalAlpha=.35;let ang=Math.atan2(mouse.y-player.y,mouse.x-player.x);ctx.rotate(ang);ctx.shadowBlur=20;ctx.shadowColor='#62ceff';ctx.fillStyle='#d9efff';ctx.beginPath();ctx.moveTo(16,0);ctx.lineTo(-9,-10);ctx.lineTo(-5,0);ctx.lineTo(-9,10);ctx.closePath();ctx.fill();ctx.fillStyle='#65baff';ctx.fillRect(-7,-5,10,10);ctx.restore();ctx.shadowBlur=0;
+if(player.hp<=0){ctx.fillStyle='rgba(3,5,15,.7)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='900 48px Segoe UI';ctx.fillText('ИГРА ОКОНЧЕНА',W/2,H/2);ctx.font='14px Segoe UI';ctx.fillStyle='#9da7c1';ctx.fillText('СИСТЕМА ПЕРЕЗАГРУЖАЕТСЯ',W/2,H/2+35)}
+}
+function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}spawnWave();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+</script>
+</body>
+</html>
