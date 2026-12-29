@@ -101,7 +101,7 @@ addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 const rand=(a,b)=>a+Math.random()*(b-a),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 let bullets=[],enemies=[],particles=[],pickups=[],stars=[];
 for(let i=0;i<150;i++)stars.push({x:rand(0,2000),y:rand(0,2000),r:rand(.3,1.3),a:rand(.15,.7)});
-let player={x:W/2,y:H/2,r:11,hp:100,maxHp:100,level:1,xp:0,nextXp:100,speed:220,damage:24,rate:.18,bulletSpeed:680,pierce:0,fireT:0,inv:0,dashT:0,regen:0,crit:.08};
+let player={x:W/2,y:H/2,r:11,hp:100,maxHp:100,level:1,xp:0,nextXp:100,speed:220,damage:3,rate:.18,bulletSpeed:680,pierce:0,fireT:0,inv:0,dashT:0,regen:0,crit:.08};
 let wave=1,spawnLeft=0,spawnT=0,kills=0,boss=null,paused=false,last=performance.now(),time=0;
 function dash(){if(player.dashT<=0&&!paused){player.dashT=.55;let dx=(keys.d&&1)-(keys.a&&1),dy=(keys.s&&1)-(keys.w&&1);if(!dx&&!dy){dx=Math.cos(Math.atan2(mouse.y-player.y,mouse.x-player.x));dy=Math.sin(Math.atan2(mouse.y-player.y,mouse.x-player.x))}let l=Math.hypot(dx,dy)||1;player.dx=dx/l;player.dy=dy/l}}
 function spawnWave(){spawnLeft=6+wave*4;spawnT=.5;ann(wave%5===0?'ВОЗНИКЛА АНОМАЛИЯ':`WAVE ${wave}`,wave%5===0?'БОСС НЕРАВНОДУШНО ОХОТИТСЯ':'ВСЕ ВРАГИ В ЗОНЕ');if(wave%5===0)setTimeout(()=>spawnBoss(),900)}
